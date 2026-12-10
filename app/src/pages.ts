@@ -4,6 +4,7 @@ const STYLE = `
   h1 { margin: 0 0 8px; }
   button { font-size: 1.1rem; padding: 10px 20px; border-radius: 8px; border: 0;
            background: #4f8cff; color: white; cursor: pointer; }
+  button:disabled, input:disabled { opacity: .45; cursor: not-allowed; }
   .share { background: #262932; padding: 8px 12px; border-radius: 8px;
            font-family: monospace; word-break: break-all; }
   .status { display: inline-block; font-size: .85rem; padding: 2px 10px; border-radius: 999px; background: #3a3d47; }
@@ -52,8 +53,8 @@ export function boardPage(id: string, origin: string): string {
 <p class="share" data-testid="board-url">${origin}/b/${id}</p>
 <p><span class="status" id="status" data-testid="status">Connecting...</span></p>
 <form class="add" id="add-form">
-  <input id="task-title" data-testid="new-task" maxlength="120" placeholder="New task, e.g. Smelt iron" autocomplete="off">
-  <button type="submit">Add</button>
+  <input id="task-title" data-testid="new-task" maxlength="120" placeholder="New task, e.g. Smelt iron" autocomplete="off" disabled>
+  <button type="submit" id="add-button" disabled>Add</button>
 </form>
 <div class="columns">
   <section class="column" data-column="todo"><h2>To Do</h2><ul class="tasks"></ul></section>
@@ -67,11 +68,26 @@ export function boardPage(id: string, origin: string): string {
   var statusEl = document.getElementById("status");
   var form = document.getElementById("add-form");
   var input = document.getElementById("task-title");
-  var ws = null;
+  var addButton = document.getElementById("add-button");
+  var ws = null;            // the current live connection (null while reconnecting)
+  var live = false;
   var retry = 0;
+  var reconnectTimer = null;
+  var pingTimer = null;
+  var pongTimer = null;
+
+  // Turns editing on or off and updates the status badge.
+  function setLive(isLive) {
+    live = isLive;
+    statusEl.textContent = isLive ? "Live" : "Reconnecting...";
+    statusEl.dataset.state = isLive ? "live" : "offline";
+    input.disabled = !isLive;
+    addButton.disabled = !isLive;
+    document.querySelectorAll("button.move").forEach(function (b) { b.disabled = !isLive; });
+  }
 
   function send(msg) {
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+    if (live && ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
   }
 
   function moveButton(label, toColumn, taskId) {
@@ -80,6 +96,7 @@ export function boardPage(id: string, origin: string): string {
     b.className = "move";
     b.textContent = label;
     b.title = "Move to " + toColumn;
+    b.disabled = !live;
     b.addEventListener("click", function () { send({ type: "move", id: taskId, column: toColumn }); });
     return b;
   }
@@ -103,26 +120,66 @@ export function boardPage(id: string, origin: string): string {
     });
   }
 
-  function connect() {
-    var proto = location.protocol === "https:" ? "wss:" : "ws:";
-    ws = new WebSocket(proto + "//" + location.host + "/b/" + boardId + "/ws");
-    ws.addEventListener("open", function () {
-      retry = 0;
-      statusEl.textContent = "Live";
-      statusEl.dataset.state = "live";
-    });
-    ws.addEventListener("message", function (e) {
-      var msg = JSON.parse(e.data);
-      if (msg.type === "state") render(msg.tasks);
-    });
-    ws.addEventListener("close", function () {
-      statusEl.textContent = "Reconnecting...";
-      statusEl.dataset.state = "offline";
-      var delay = Math.min(1000 * Math.pow(2, retry), 10000);
-      retry++;
-      setTimeout(connect, delay);
-    });
+  function stopHeartbeat() {
+    clearInterval(pingTimer);
+    clearTimeout(pongTimer);
   }
+
+  // Every 10 s send "ping"; if no "pong" within 5 s, the connection is dead.
+  function startHeartbeat(socket) {
+    stopHeartbeat();
+    pingTimer = setInterval(function () {
+      if (socket.readyState !== 1) return;
+      socket.send("ping");
+      clearTimeout(pongTimer);
+      pongTimer = setTimeout(function () { dropConnection(socket); }, 5000);
+    }, 10000);
+  }
+
+  // Waits 1, 2, 4, 8, then 10 seconds between attempts.
+  function scheduleReconnect() {
+    clearTimeout(reconnectTimer);
+    var delay = Math.min(1000 * Math.pow(2, retry), 10000);
+    retry++;
+    reconnectTimer = setTimeout(connect, delay);
+  }
+
+  // Gives up on a connection right away, instead of waiting for the browser to notice.
+  function dropConnection(socket) {
+    if (socket !== ws) return; // an old connection we already gave up on
+    ws = null;
+    stopHeartbeat();
+    setLive(false);
+    try { socket.close(); } catch (e) {}
+    scheduleReconnect();
+  }
+
+  function connect() {
+    clearTimeout(reconnectTimer);
+    var old = ws;
+    var proto = location.protocol === "https:" ? "wss:" : "ws:";
+    var socket = new WebSocket(proto + "//" + location.host + "/b/" + boardId + "/ws");
+    ws = socket;
+    if (old) { try { old.close(); } catch (e) {} }
+
+    socket.addEventListener("open", function () {
+      if (socket !== ws) return;
+      retry = 0;
+      setLive(true);
+      startHeartbeat(socket);
+    });
+    socket.addEventListener("message", function (e) {
+      if (socket !== ws) return;
+      if (e.data === "pong") { clearTimeout(pongTimer); return; }
+      var msg = JSON.parse(e.data);
+      if (msg.type === "state") render(msg.tasks); // on reconnect this is the catch-up
+    });
+    socket.addEventListener("close", function () { dropConnection(socket); });
+  }
+
+  // The browser tells us when the network goes away or comes back.
+  window.addEventListener("offline", function () { if (ws) dropConnection(ws); });
+  window.addEventListener("online", function () { retry = 0; connect(); });
 
   form.addEventListener("submit", function (e) {
     e.preventDefault();

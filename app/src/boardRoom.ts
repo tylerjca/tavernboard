@@ -28,6 +28,11 @@ export interface Task {
 
 // One BoardRoom per board. Everyone who opens the same link talks to the same room.
 export class BoardRoom extends DurableObject<Env> {
+    constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // Answer heartbeat "ping" with "pong" automatically, without waking the room (costs nothing).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
   // Creates the board if this room is empty. Returns false if a board already lives here.
   async create(id: string): Promise<boolean> {
     const existing = await this.ctx.storage.get<BoardInfo>("board");

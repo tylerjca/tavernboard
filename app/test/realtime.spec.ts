@@ -110,3 +110,23 @@ describe("S1.3 Real-time sync", () => {
     a.close();
   });
 });
+describe("S1.5 Reconnect (heartbeat)", () => {
+  it("answers a heartbeat ping with pong", async () => {
+    const path = await createBoard();
+    const res = await SELF.fetch(`${BASE}${path}/ws`, { headers: { Upgrade: "websocket" } });
+    expect(res.status).toBe(101);
+    const ws = res.webSocket!;
+    const received: string[] = [];
+        ws.addEventListener("message", (event) => {
+      received.push(event.data as string);
+    });
+    ws.accept();
+    ws.send("ping");
+    const start = Date.now();
+    while (!received.includes("pong") && Date.now() - start < 1000) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(received).toContain("pong");
+    ws.close();
+  });
+});
