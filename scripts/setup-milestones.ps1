@@ -1,4 +1,4 @@
-# Creates TavenBoard's milestones. Safe to run again: skips ones that exist.
+# Creates TavernBoard's milestones. Safe to run again: skips ones that exist.
 $milestones = @(
   @{ t = "M0 Setup";                 d = "Tools, repo, tracking, hello page live, CI smoke test" },
   @{ t = "M1 Session foundation";    d = "Unique URL, join, real-time sync, reconnect, invalid/expired IDs (E1)" },

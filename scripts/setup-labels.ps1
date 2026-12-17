@@ -1,4 +1,4 @@
-# Creates or updates TavenBoard's GitHub labels. Safe to run again.
+# Creates or updates TavernBoard's GitHub labels. Safe to run again.
 $labels = @(
   @{ n = "type:story";        c = "0E8A16"; d = "User story with acceptance criteria" },
   @{ n = "type:bug";          c = "D73A4A"; d = "Fails a criterion or surprises you" },

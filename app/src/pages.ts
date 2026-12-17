@@ -39,16 +39,16 @@ function layout(title: string, body: string): string {
 const NEW_BOARD_BUTTON = `<form method="post" action="/api/boards"><button type="submit">New board</button></form>`;
 
 export function homePage(): string {
-  return layout("TavenBoard", `
-<h1>TavenBoard</h1>
+  return layout("TavernBoard", `
+<h1>TavernBoard</h1>
 <p>A shared To Do / Doing / Done board for your gaming group. No accounts.</p>
 ${NEW_BOARD_BUTTON}`);
 }
 
 // id is already validated (letters, digits and dashes only), so it's safe to put in the page.
 export function boardPage(id: string, origin: string): string {
-  return layout(`${id} - TavenBoard`, `
-<h1>TavenBoard</h1>
+  return layout(`${id} - TavernBoard`, `
+<h1>TavernBoard</h1>
 <p>Share this link with your group:</p>
 <p class="share" data-testid="board-url">${origin}/b/${id}</p>
 <p><span class="status" id="status" data-testid="status">Connecting...</span></p>
@@ -196,7 +196,7 @@ export function boardPage(id: string, origin: string): string {
 }
 
 export function notFoundPage(): string {
-  return layout("Board not found - TavenBoard", `
+  return layout("Board not found - TavernBoard", `
 <h1>Board not found</h1>
 <p>This board doesn't exist. Check the link, or start a new one.</p>
 ${NEW_BOARD_BUTTON}`);
